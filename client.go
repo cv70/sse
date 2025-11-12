@@ -18,7 +18,7 @@ func (c *Client) Subscribe(channel ...string) {
 	c.Channels = append(c.Channels, channel...)
 }
 
-func (c *Client) Do(request *http.Request, handler func(*Event)) error {
+func (c *Client) Do(request *http.Request, handler func(*Event) error) error {
 	request.Header.Set("Cache-Control", "no-cache")
 	request.Header.Set("Accept", "text/event-stream")
 	request.Header.Set("Connection", "keep-alive")
@@ -36,7 +36,7 @@ func (c *Client) Do(request *http.Request, handler func(*Event)) error {
 	return c.readLoop(reader, handler)
 }
 
-func (c *Client) readLoop(reader *EventStreamReader, handler func(*Event)) error {
+func (c *Client) readLoop(reader *EventStreamReader, handler func(*Event) error) error {
 	for {
 		// Read each new line and process the type of event
 		eventData, err := reader.ReadEvent()
@@ -49,8 +49,15 @@ func (c *Client) readLoop(reader *EventStreamReader, handler func(*Event)) error
 		}
 
 		// If we get an error, ignore it.
-		if event, err := c.processEvent(eventData); err == nil && event.hasContent() {
-			handler(event)
+		event, err := c.processEvent(eventData)
+		if err != nil {
+			return err
+		}
+		if !event.hasContent() {
+			continue
+		}
+		if err := handler(event); err != nil {
+			return err
 		}
 	}
 }
