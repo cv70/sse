@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"iter"
 	"net/http"
 )
 
@@ -15,47 +14,43 @@ type Client struct {
 	MaxBufferSize     int
 }
 
-func (c *Client) Subscribe(channel string) {
-	c.Channels = append(c.Channels, channel)
+func (c *Client) Subscribe(channel ...string) {
+	c.Channels = append(c.Channels, channel...)
 }
 
-func (c *Client) Do(request *http.Request) (iter.Seq2[*Event, error], error) {
+func (c *Client) Do(request *http.Request, handler func(*Event)) error {
 	request.Header.Set("Cache-Control", "no-cache")
 	request.Header.Set("Accept", "text/event-stream")
 	request.Header.Set("Connection", "keep-alive")
 
 	resp, err := c.Connection.Do(request)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("could not connect to stream: %s", http.StatusText(resp.StatusCode))
+		return fmt.Errorf("could not connect to stream: %s", http.StatusText(resp.StatusCode))
 	}
 	reader := NewEventStreamReader(resp.Body, c.MaxBufferSize)
-	return c.readLoop(reader), nil
+
+	return c.readLoop(reader, handler)
 }
 
-func (c *Client) readLoop(reader *EventStreamReader) iter.Seq2[*Event, error] {
-	return func(yield func(*Event, error) bool) {
-		for {
-			// Read each new line and process the type of event
-			eventData, err := reader.ReadEvent()
-			if err != nil {
-				if err == io.EOF {
-					return
-				}
-				// run user specified disconnect function
-				yield(nil, err)
-				return
+func (c *Client) readLoop(reader *EventStreamReader, handler func(*Event)) error {
+	for {
+		// Read each new line and process the type of event
+		eventData, err := reader.ReadEvent()
+		if err != nil {
+			if err == io.EOF {
+				return nil
 			}
+			// run user specified disconnect function
+			return err
+		}
 
-			// If we get an error, ignore it.
-			if event, err := c.processEvent(eventData); err == nil && event.hasContent() {
-				if !yield(event, nil) {
-					return
-				}
-			}
+		// If we get an error, ignore it.
+		if event, err := c.processEvent(eventData); err == nil && event.hasContent() {
+			handler(event)
 		}
 	}
 }
