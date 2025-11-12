@@ -56,11 +56,11 @@ func NewEventStreamReader(eventStream io.Reader, maxBufferSize int) *EventStream
 // will be negative.
 func containsDoubleNewline(data []byte) (int, int) {
 	// Search for each potentially valid sequence of newline characters
-	crcr := bytes.Index(data, []byte("\r\r"))
-	lflf := bytes.Index(data, []byte("\n\n"))
-	crlflf := bytes.Index(data, []byte("\r\n\n"))
-	lfcrlf := bytes.Index(data, []byte("\n\r\n"))
-	crlfcrlf := bytes.Index(data, []byte("\r\n\r\n"))
+	crcr := bytes.Index(data, crcrBytes)
+	lflf := bytes.Index(data, lflfBytes)
+	crlflf := bytes.Index(data, crlflfBytes)
+	lfcrlf := bytes.Index(data, lfcrlfBytes)
+	crlfcrlf := bytes.Index(data, crlfcrlfBytes)
 	// Find the earliest position of a double newline combination
 	minPos := minPosInt(crcr, minPosInt(lflf, minPosInt(crlflf, minPosInt(lfcrlf, crlfcrlf))))
 	// Detemine the length of the sequence
